@@ -11,7 +11,7 @@ WORKDIR /app
 # Enable bytecode compilation
 ENV UV_COMPILE_BYTECODE=1
 
-# Copy from the cache instead of linking since it's a mounted volume
+# Copy from the cache instead of linking
 ENV UV_LINK_MODE=copy
 
 # Omit development dependencies
@@ -24,22 +24,23 @@ ENV UV_TOOL_BIN_DIR=/usr/local/bin
 RUN apt-get update && apt-get install -y git
 
 # Install the project's dependencies using the lockfile and settings
-RUN  \
-  --mount=type=bind,source=uv.lock,target=uv.lock \
-  --mount=type=bind,source=pyproject.toml,target=pyproject.toml \
-  uv sync --locked --no-install-project
+COPY pyproject.toml uv.lock ./
+RUN uv sync --locked --no-install-project
 
 # Then, add the rest of the project source code and install it
 # Installing separately from its dependencies allows optimal layer caching
 COPY . /app
-RUN  \
-  uv sync --locked
+RUN uv sync --locked
 
 # Place executables in the environment at the front of the path
 ENV PATH="/app/.venv/bin:$PATH"
 
 # Reset the entrypoint, don't invoke `uv`
 ENTRYPOINT []
+
+# Give the non-root user a writable directory for the database
+RUN mkdir -p /app/data && chown nonroot:nonroot /app/data
+ENV DB_PATH=/app/data/db.json
 
 # Use the non-root user to run our application
 USER nonroot
